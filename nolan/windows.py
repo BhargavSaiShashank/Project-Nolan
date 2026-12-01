@@ -1,3 +1,5 @@
+import json
+from dataclasses import dataclass
 import os
 import subprocess
 import time
@@ -114,6 +116,12 @@ def type_in_notepad(text, token):
     raise ValueError("Open an empty supported Notepad editor first")
 
 
+@dataclass(frozen=True)
+class WakeResult:
+    text: str = ""
+    review: bool = False
+
+
 def wake_command(token, *, stop_only=False):
     """Recognize one local wake request, or only Stop during spoken output."""
     script = r"""
@@ -121,10 +129,21 @@ $r = New-Object System.Speech.Recognition.SpeechRecognitionEngine
 try {
     $grammar = New-Object System.Speech.Recognition.GrammarBuilder
     $grammar.Culture = $r.RecognizerInfo.Culture
+    $phrases = [System.Speech.Recognition.Choices]::new([string[]]@(
+        'status', 'system information', 'how much memory am I using',
+        'help', 'recall', 'open notepad', 'switch to notepad', 'stop everything'
+    ))
     if ($env:NOLAN_STOP_ONLY -eq '1') {
         $grammar.Append('stop')
     } else {
         $grammar.Append('hey Nolan')
+        $fixed = [System.Speech.Recognition.GrammarBuilder]::new()
+        $fixed.Culture = $r.RecognizerInfo.Culture
+        $fixed.Append('hey Nolan')
+        $fixed.Append($phrases)
+        $inline = [System.Speech.Recognition.Grammar]::new($fixed)
+        $inline.Priority = 1
+        $r.LoadGrammar($inline)
     }
     $r.LoadGrammar([System.Speech.Recognition.Grammar]::new($grammar))
     if ($env:NOLAN_STOP_ONLY -ne '1') {
@@ -135,14 +154,10 @@ try {
     while (Get-Process -Id $env:NOLAN_PARENT -ErrorAction SilentlyContinue) {
         $heard = $r.Recognize([TimeSpan]::FromSeconds(4))
         if (!$heard -or $heard.Confidence -lt 0.72) { continue }
-        if ($env:NOLAN_STOP_ONLY -eq '1') { return 'stop' }
+        if ($env:NOLAN_STOP_ONLY -eq '1') { return (ConvertTo-Json -Compress @{text="stop"; review=$false}) }
         $command = ($heard.Text -replace '^hey Nolan\b[ ,]*','').Trim()
-        if ($command) { return $command }
+        if ($command) { return (ConvertTo-Json -Compress @{text=$command; review=$false}) }
         $r.UnloadAllGrammars()
-        $phrases = [System.Speech.Recognition.Choices]::new([string[]]@(
-            'status', 'system information', 'how much memory am I using',
-            'help', 'recall', 'open notepad', 'switch to notepad', 'stop everything'
-        ))
         $commands = [System.Speech.Recognition.GrammarBuilder]::new()
         $commands.Culture = $r.RecognizerInfo.Culture
         $commands.Append($phrases)
@@ -151,12 +166,13 @@ try {
         $r.LoadGrammar($known)
         $r.LoadGrammar([System.Speech.Recognition.DictationGrammar]::new())
         # Signal readiness only after both follow-up grammars have loaded.
-        [System.Media.SystemSounds]::Asterisk.Play()
+        [Console]::Beep(880, 120)
         $next = $r.Recognize([TimeSpan]::FromSeconds(10))
-        if ($next -and $next.Confidence -ge 0.60) { return $next.Text }
+        if ($next) { return (ConvertTo-Json -Compress @{text=$next.Text; review=($next.Confidence -lt 0.60)}) }
         return
     }
 } finally { $r.Dispose() }
 """
-    return powershell(VOICE + script, token, timeout=None,
+    output = powershell(VOICE + script, token, timeout=None,
                       NOLAN_PARENT=str(os.getpid()), NOLAN_STOP_ONLY="1" if stop_only else "0")
+    return WakeResult(**json.loads(output)) if output else WakeResult()

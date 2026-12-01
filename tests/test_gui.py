@@ -39,15 +39,19 @@ class Dashboard(unittest.TestCase):
         standby = threading.Event()
         spoken = []
         missed = threading.Event()
+        drafts = iter([windows.WakeResult("if"), windows.WakeResult("open Notepad", review=True)])
         def recognize(token, *, stop_only):
             if not stop_only and not missed.is_set():
                 missed.set()
-                return ""
+                return windows.WakeResult()
             if not stop_only and not standby.is_set():
+                draft = next(drafts, None)
+                if draft:
+                    return draft
                 standby.set()
-                return "how much memory am I using?"
+                return windows.WakeResult("how much memory am I using?")
             token.wait(3)
-            return ""
+            return windows.WakeResult()
         with tempfile.TemporaryDirectory() as tmp:
             engine = Engine(tmp)
             root = tk.Tk()
@@ -78,4 +82,7 @@ class Dashboard(unittest.TestCase):
             self.assertTrue(seen)
             transcript, response = seen[0]
             self.assertIn("missed the command", transcript)
+            self.assertIn("Heard “if”", transcript)
+            self.assertIn("Heard “open Notepad”", transcript)
+            self.assertNotIn("You · if", transcript)
             self.assertIn("RAM", response)

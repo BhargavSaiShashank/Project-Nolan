@@ -5,6 +5,7 @@ import tkinter as tk
 from tkinter import messagebox, ttk
 from tkinter.scrolledtext import ScrolledText
 from . import windows
+from .core import route
 
 
 def dashboard(engine):
@@ -186,13 +187,22 @@ def dashboard(engine):
                     set_wake()
                     append("Wake listening stopped. Check Windows microphone permissions and installed speech recognition language.")
                 elif interrupt:
-                    if busy and activity == "Speaking" and text == "stop":
+                    if busy and activity == "Speaking" and text.text == "stop":
                         audio.set()
-                elif text and not busy:
+                elif text.text and not busy:
+                    uncertain = text.review
+                    text = text.text
+                    if uncertain or (len(text.split()) == 1 and route(text)[0] == "chat"):
+                        append(f'Heard “{text}”. Edit the command below and press Enter to send it.')
+                        if not field.get():
+                            field.insert(0, text)
+                            field.selection_range(0, "end")
+                            field.focus_set()
+                        continue
                     append("You · " + text)
                     start("Working", lambda command=text: engine.run(command, approve), "voice_reply")
                 elif not busy:
-                    append("I heard Hey Nolan but missed the command. Say Hey Nolan again, wait for the chime, then say status.")
+                    append("I heard Hey Nolan but missed the command. Try saying “Hey Nolan system information” in one breath.")
             elif kind == "confirm":
                 message, answer, ready = data
                 answer.append(messagebox.askyesno("Allow this action?", message))
