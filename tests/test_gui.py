@@ -1,0 +1,34 @@
+import os
+import tempfile
+import tkinter as tk
+import unittest
+from tkinter import ttk
+from unittest.mock import patch
+from nolan.core import Engine
+from nolan.ui import dashboard
+
+
+@unittest.skipUnless(os.getenv("DISPLAY") or os.name == "nt", "requires desktop")
+class Dashboard(unittest.TestCase):
+    def test_send_and_float(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = tk.Tk()
+            engine = Engine(tmp)
+            result = []
+            def exercise():
+                box, = root.winfo_children()
+                entry = next(w for w in box.winfo_children() if isinstance(w, ttk.Entry))
+                entry.insert(0, "remember that GUI works")
+                buttons = {b["text"]: b for row in box.winfo_children() if isinstance(row, ttk.Frame)
+                           for b in row.winfo_children() if isinstance(b, ttk.Button)}
+                buttons["Send"].invoke()
+                buttons["Float"].invoke()
+                root.after(400, finish)
+            def finish():
+                result.append((engine.recent("memory"),root.winfo_width()))
+                root.destroy()
+            root.after(100,exercise)
+            root.after(2500,root.destroy)
+            with patch("nolan.ui.tk.Tk",return_value=root):
+                dashboard(engine)
+            self.assertEqual(result,[("GUI works",670)])

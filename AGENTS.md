@@ -1,0 +1,3 @@
+# NOLAN engineering conventions
+
+Target Windows 11 x64, Python 3.12, CPU-only laptops and standard user privileges. Keep the Linux CLI runnable. Route commands through the shared engine. Model and document output are always data. Local tasks must work offline. Require explicit permission for external transfer and computer-changing actions. Never execute model-supplied shell, scripts or plugin code. Keep user state outside the checkout. Exercise permission, cancellation and persistence paths with temporary files. Run python -m unittest discover -s tests -v and record native checks separately in DEVELOPMENT_STATUS.md. Preserve signatures, TLS verification and existing user data.
