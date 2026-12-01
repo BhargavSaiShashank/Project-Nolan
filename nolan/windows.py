@@ -138,10 +138,21 @@ try {
         if ($env:NOLAN_STOP_ONLY -eq '1') { return 'stop' }
         $command = ($heard.Text -replace '^hey Nolan\b[ ,]*','').Trim()
         if ($command) { return $command }
-        [System.Media.SystemSounds]::Asterisk.Play()
         $r.UnloadAllGrammars()
+        $phrases = [System.Speech.Recognition.Choices]::new([string[]]@(
+            'status', 'system information', 'how much memory am I using',
+            'help', 'recall', 'open notepad', 'switch to notepad', 'stop everything'
+        ))
+        $commands = [System.Speech.Recognition.GrammarBuilder]::new()
+        $commands.Culture = $r.RecognizerInfo.Culture
+        $commands.Append($phrases)
+        $known = [System.Speech.Recognition.Grammar]::new($commands)
+        $known.Priority = 1
+        $r.LoadGrammar($known)
         $r.LoadGrammar([System.Speech.Recognition.DictationGrammar]::new())
-        $next = $r.Recognize([TimeSpan]::FromSeconds(5))
+        # Signal readiness only after both follow-up grammars have loaded.
+        [System.Media.SystemSounds]::Asterisk.Play()
+        $next = $r.Recognize([TimeSpan]::FromSeconds(10))
         if ($next -and $next.Confidence -ge 0.60) { return $next.Text }
         return
     }

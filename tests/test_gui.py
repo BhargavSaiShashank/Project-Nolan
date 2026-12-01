@@ -26,7 +26,7 @@ class Dashboard(unittest.TestCase):
                 root.after(400, finish)
             def finish():
                 result.append((engine.recent("memory"),root.winfo_width()))
-                root.destroy()
+                root.tk.call(root.protocol("WM_DELETE_WINDOW"))
             root.after(100,exercise)
             root.after(2500,root.destroy)
             with patch("nolan.ui.tk.Tk",return_value=root):
@@ -38,7 +38,11 @@ class Dashboard(unittest.TestCase):
         from nolan import windows
         standby = threading.Event()
         spoken = []
+        missed = threading.Event()
         def recognize(token, *, stop_only):
+            if not stop_only and not missed.is_set():
+                missed.set()
+                return ""
             if not stop_only and not standby.is_set():
                 standby.set()
                 return "how much memory am I using?"
@@ -57,7 +61,10 @@ class Dashboard(unittest.TestCase):
                 next(b for b in buttons(root) if b["text"] == "Enable Hey Nolan").invoke()
             def check():
                 if spoken and listener.call_count >= 2:
-                    seen.append(spoken[0])
+                    box, = root.winfo_children()
+                    transcript = next(w for frame in box.winfo_children() for w in frame.winfo_children()
+                                      if isinstance(w, tk.Text))
+                    seen.append((transcript.get("1.0", "end"), spoken[0]))
                     root.tk.call(root.protocol("WM_DELETE_WINDOW"))
                 else:
                     root.after(50, check)
@@ -69,4 +76,6 @@ class Dashboard(unittest.TestCase):
             ) as listener, patch.object(windows, "speak", side_effect=lambda text, *_: spoken.append(text)):
                 dashboard(engine)
             self.assertTrue(seen)
-            self.assertIn("RAM", seen[0])
+            transcript, response = seen[0]
+            self.assertIn("missed the command", transcript)
+            self.assertIn("RAM", response)

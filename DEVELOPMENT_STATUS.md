@@ -35,3 +35,5 @@ First validate native Windows controls, stop latency and audio on the target lap
 ## Hands-free milestone update
 
 Implemented opt-in wake listening in the dashboard and tray, same-utterance and two-stage commands, spoken replies, and a Stop grammar during speech. Added the offline memory-usage question route and fixed transcript sizing. The GUI integration test uses controlled speech adapters. Windows microphone recognition, wake accuracy, echo, interrupt latency, tray behavior, and idle CPU with listening enabled still require native verification. Start with Windows and recovery after sleep remain pending.
+
+The two-stage Windows wake flow now loads built-in command phrases and free dictation before playing the chime, and allows ten seconds for speech to begin. An empty or low-confidence result produces a retry message in the dashboard. The controlled GUI test covers a missed command followed by a successful retry. Native speech accuracy still needs a Windows microphone test.

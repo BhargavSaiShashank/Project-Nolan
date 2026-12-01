@@ -166,8 +166,11 @@ def dashboard(engine):
         except Exception:
             messagebox.showerror("Tray unavailable", "Check the Windows desktop dependencies.")
 
+    poll_timer = None
+
     def poll():
-        nonlocal busy, last, listener, activity
+        nonlocal busy, last, listener, activity, poll_timer
+        poll_timer = None
         while not events.empty():
             kind, data = events.get()
             if kind == "toggle_wake":
@@ -188,6 +191,8 @@ def dashboard(engine):
                 elif text and not busy:
                     append("You · " + text)
                     start("Working", lambda command=text: engine.run(command, approve), "voice_reply")
+                elif not busy:
+                    append("I heard Hey Nolan but missed the command. Say Hey Nolan again, wait for the chime, then say status.")
             elif kind == "confirm":
                 message, answer, ready = data
                 answer.append(messagebox.askyesno("Allow this action?", message))
@@ -219,9 +224,11 @@ def dashboard(engine):
                     if kind == "voice_reply" and wake_enabled and not audio.is_set():
                         start("Speaking", lambda reply=data: windows.speak(reply, engine.voice, audio), "spoken")
         arm_listener()
-        root.after(60, poll)
+        poll_timer = root.after(60, poll)
 
     def close():
+        if poll_timer is not None:
+            root.after_cancel(poll_timer)
         closed.set()
         stop()
         if tray:
