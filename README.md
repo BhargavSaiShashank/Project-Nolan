@@ -72,3 +72,7 @@ python3 -m venv --system-site-packages .venv
 On the managed cloud machine, run `export XDG_DATA_HOME=/workspace/.nolan-data` before launching NOLAN so SQLite uses writable persistent storage.
 
 The GUI test runs with an active display. Use Python 3.12 with Tk. See [engineering and security](ENGINEERING.md) and [verification, limitations and manual checks](DEVELOPMENT_STATUS.md).
+
+## Hands-free voice on Windows
+
+Click **Enable Hey Nolan** in the dashboard. Leave the app running on an awake laptop. Say **“Hey Nolan, how much memory am I using?”** or say **“Hey Nolan”**, wait for the Windows sound, then ask. Windows System.Speech handles recognition locally with the default microphone and an installed English speech recognizer. The system usage response works offline without Ollama. NOLAN speaks the reply and returns to standby. During a spoken reply say **“Stop”** to interrupt it. The dashboard Stop button also turns off wake listening. The tray menu can toggle it while the window is hidden. Wake listening starts disabled on each launch.

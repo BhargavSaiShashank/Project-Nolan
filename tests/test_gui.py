@@ -32,3 +32,41 @@ class Dashboard(unittest.TestCase):
             with patch("nolan.ui.tk.Tk",return_value=root):
                 dashboard(engine)
             self.assertEqual(result,[("GUI works",670)])
+
+    def test_wake_status_speaks_and_returns_to_standby(self):
+        import threading
+        from nolan import windows
+        standby = threading.Event()
+        spoken = []
+        def recognize(token, *, stop_only):
+            if not stop_only and not standby.is_set():
+                standby.set()
+                return "how much memory am I using?"
+            token.wait(3)
+            return ""
+        with tempfile.TemporaryDirectory() as tmp:
+            engine = Engine(tmp)
+            root = tk.Tk()
+            seen = []
+            def buttons(widget):
+                for child in widget.winfo_children():
+                    if isinstance(child, ttk.Button):
+                        yield child
+                    yield from buttons(child)
+            def enable():
+                next(b for b in buttons(root) if b["text"] == "Enable Hey Nolan").invoke()
+            def check():
+                if spoken and listener.call_count >= 2:
+                    seen.append(spoken[0])
+                    root.tk.call(root.protocol("WM_DELETE_WINDOW"))
+                else:
+                    root.after(50, check)
+            root.after(100, enable)
+            root.after(200, check)
+            root.after(4000, lambda: root.tk.call(root.protocol("WM_DELETE_WINDOW")))
+            with patch("nolan.ui.tk.Tk", return_value=root), patch.object(
+                windows, "wake_command", side_effect=recognize
+            ) as listener, patch.object(windows, "speak", side_effect=lambda text, *_: spoken.append(text)):
+                dashboard(engine)
+            self.assertTrue(seen)
+            self.assertIn("RAM", seen[0])

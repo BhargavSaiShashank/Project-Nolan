@@ -4,7 +4,7 @@ import time
 from pathlib import Path
 
 
-def powershell(script, token, **values):
+def powershell(script, token, *, timeout=25, **values):
     if os.name != "nt":
         raise ValueError("Requires a Windows desktop")
     system = Path(os.environ["SystemRoot"]) / "System32"
@@ -13,9 +13,9 @@ def powershell(script, token, **values):
                            "$ErrorActionPreference='Stop';" + script],
                           env={**os.environ, **values}, stdout=subprocess.PIPE,
                           stderr=subprocess.PIPE, creationflags=subprocess.CREATE_NO_WINDOW) as process:
-        deadline = time.monotonic() + 25
+        deadline = time.monotonic() + timeout if timeout is not None else None
         while True:
-            if token.is_set() or time.monotonic() > deadline:
+            if token.is_set() or (deadline is not None and time.monotonic() > deadline):
                 process.kill()
                 process.communicate()
                 raise ValueError("Windows operation stopped or timed out")
@@ -112,3 +112,40 @@ def type_in_notepad(text, token):
                 raise ValueError("Could not verify editor text")
             return "Typed and verified text in an empty Notepad editor."
     raise ValueError("Open an empty supported Notepad editor first")
+
+
+def wake_command(token, *, stop_only=False):
+    """Recognize one local wake request, or only Stop during spoken output."""
+    script = r"""
+$r = New-Object System.Speech.Recognition.SpeechRecognitionEngine
+try {
+    $grammar = New-Object System.Speech.Recognition.GrammarBuilder
+    $grammar.Culture = $r.RecognizerInfo.Culture
+    if ($env:NOLAN_STOP_ONLY -eq '1') {
+        $grammar.Append('stop')
+    } else {
+        $grammar.Append('hey Nolan')
+    }
+    $r.LoadGrammar([System.Speech.Recognition.Grammar]::new($grammar))
+    if ($env:NOLAN_STOP_ONLY -ne '1') {
+        $grammar.AppendDictation()
+        $r.LoadGrammar([System.Speech.Recognition.Grammar]::new($grammar))
+    }
+    $r.SetInputToDefaultAudioDevice()
+    while (Get-Process -Id $env:NOLAN_PARENT -ErrorAction SilentlyContinue) {
+        $heard = $r.Recognize([TimeSpan]::FromSeconds(4))
+        if (!$heard -or $heard.Confidence -lt 0.72) { continue }
+        if ($env:NOLAN_STOP_ONLY -eq '1') { return 'stop' }
+        $command = ($heard.Text -replace '^hey Nolan\b[ ,]*','').Trim()
+        if ($command) { return $command }
+        [System.Media.SystemSounds]::Asterisk.Play()
+        $r.UnloadAllGrammars()
+        $r.LoadGrammar([System.Speech.Recognition.DictationGrammar]::new())
+        $next = $r.Recognize([TimeSpan]::FromSeconds(5))
+        if ($next -and $next.Confidence -ge 0.60) { return $next.Text }
+        return
+    }
+} finally { $r.Dispose() }
+"""
+    return powershell(VOICE + script, token, timeout=None,
+                      NOLAN_PARENT=str(os.getpid()), NOLAN_STOP_ONLY="1" if stop_only else "0")

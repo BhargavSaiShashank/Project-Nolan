@@ -10,7 +10,7 @@ from . import services, windows
 
 # Ordered, full-string routes. Only explicit user input reaches this table.
 ROUTES = {
-    "status": r"(?:status|system information|why is my laptop slow\??)",
+    "status": r"(?:status[.!]?|system information[.!]?|how much memory am i using[?.]?|why is my laptop slow\??)",
     "remember": r"remember (?:that )?(.+)",
     "recall": r"(?:recall|what do you remember\??)",
     "find": r"find (?:my notes about )?(.+)",

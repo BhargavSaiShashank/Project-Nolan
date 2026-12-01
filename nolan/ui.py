@@ -21,7 +21,7 @@ def dashboard(engine):
     box.pack(fill="both", expand=True)
     state = tk.StringVar(value="Ready")
     ttk.Label(box, textvariable=state).pack(anchor="w")
-    log = ScrolledText(box, wrap="word", state="disabled", background="#101820", foreground="#e8f0f2", padx=10, pady=8)
+    log = ScrolledText(box, height=1, width=1, wrap="word", state="disabled", background="#101820", foreground="#e8f0f2", padx=10, pady=8)
     log.pack(fill="both", expand=True)
     field = ttk.Entry(box)
     field.pack(fill="x", pady=6)
@@ -35,6 +35,41 @@ def dashboard(engine):
     closed = threading.Event()
     tray = None
     last = ""
+
+    wake_enabled = False
+    listener = None
+    activity = "Ready"
+
+    def cancel_listener():
+        if listener is not None:
+            listener.set()
+
+    def set_wake():
+        nonlocal wake_enabled
+        if not engine.flags["microphone"]:
+            state.set("Microphone disabled in settings")
+            return
+        wake_enabled = not wake_enabled
+        wake_button.configure(text="Mute wake word" if wake_enabled else "Enable Hey Nolan")
+        cancel_listener()
+        state.set(activity)
+
+    def arm_listener():
+        nonlocal listener
+        if not wake_enabled or listener is not None or (busy and activity != "Speaking"):
+            return
+        token = listener = threading.Event()
+        interrupt = busy
+        if not interrupt:
+            state.set("Listening for Hey Nolan")
+
+        def recognize():
+            try:
+                text = windows.wake_command(token, stop_only=interrupt)
+                events.put(("heard", (token, interrupt, text, False)))
+            except Exception:
+                events.put(("heard", (token, interrupt, "", True)))
+        threading.Thread(target=recognize, daemon=True).start()
 
     def append(text):
         log.configure(state="normal")
@@ -50,12 +85,14 @@ def dashboard(engine):
         return bool(answer and answer[0])
 
     def start(label, fn, kind):
-        nonlocal busy
+        nonlocal busy, activity
         if label == "Listening" and not engine.flags["microphone"]:
             state.set("Microphone disabled")
             return
         if busy:
             return
+        cancel_listener()
+        activity = label
         busy = True
         audio.clear()
         state.set(label)
@@ -81,6 +118,8 @@ def dashboard(engine):
             start("Working", lambda: engine.run(text, approve), "reply")
 
     def stop():
+        if wake_enabled:
+            set_wake()
         audio.set()
         engine.stop()
         state.set("Stopping" if busy else "Ready")
@@ -95,6 +134,9 @@ def dashboard(engine):
     for title, command in [("System", "status"), ("Memory", "recall"), ("History", "history"),
                            ("Activity log", "audit"), ("Commands", "help")]:
         ttk.Button(shortcuts, text=title, command=lambda c=command: shortcut(c)).pack(side="left")
+
+    wake_button = ttk.Button(shortcuts, text="Enable Hey Nolan", command=set_wake)
+    wake_button.pack(side="left")
 
     def toggle():
         nonlocal compact
@@ -116,6 +158,7 @@ def dashboard(engine):
                 ImageDraw.Draw(icon).text((24, 24), "N", fill="white")
                 tray = pystray.Icon("Nolan", icon, "NOLAN", pystray.Menu(
                     pystray.MenuItem("Show NOLAN", lambda: events.put(("show", None)), default=True),
+                    pystray.MenuItem("Toggle wake word", lambda: events.put(("toggle_wake", None))),
                     pystray.MenuItem("Stop", lambda: (engine.stop(), audio.set(), events.put(("stop", None)))),
                     pystray.MenuItem("Exit", lambda: events.put(("exit", None)))))
                 tray.run_detached()
@@ -124,10 +167,28 @@ def dashboard(engine):
             messagebox.showerror("Tray unavailable", "Check the Windows desktop dependencies.")
 
     def poll():
-        nonlocal busy, last
+        nonlocal busy, last, listener, activity
         while not events.empty():
             kind, data = events.get()
-            if kind == "confirm":
+            if kind == "toggle_wake":
+                set_wake()
+            elif kind == "heard":
+                token, interrupt, text, failed = data
+                if token is not listener:
+                    continue
+                listener = None
+                if token.is_set() or not wake_enabled:
+                    continue
+                if failed:
+                    set_wake()
+                    append("Wake listening stopped. Check Windows microphone permissions and installed speech recognition language.")
+                elif interrupt:
+                    if busy and activity == "Speaking" and text == "stop":
+                        audio.set()
+                elif text and not busy:
+                    append("You · " + text)
+                    start("Working", lambda command=text: engine.run(command, approve), "voice_reply")
+            elif kind == "confirm":
                 message, answer, ready = data
                 answer.append(messagebox.askyesno("Allow this action?", message))
                 ready.set()
@@ -141,6 +202,8 @@ def dashboard(engine):
             elif kind == "stop":
                 stop()
             else:
+                cancel_listener()
+                activity = "Ready"
                 busy = False
                 state.set("Ready")
                 if kind == "draft" and not audio.is_set():
@@ -150,9 +213,12 @@ def dashboard(engine):
                     else:
                         field.insert(0, data or "")
                     field.focus_set()
-                elif kind == "reply":
+                elif kind in {"reply", "voice_reply"}:
                     last = data
                     append("Nolan · " + data)
+                    if kind == "voice_reply" and wake_enabled and not audio.is_set():
+                        start("Speaking", lambda reply=data: windows.speak(reply, engine.voice, audio), "spoken")
+        arm_listener()
         root.after(60, poll)
 
     def close():
