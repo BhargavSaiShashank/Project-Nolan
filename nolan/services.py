@@ -54,7 +54,7 @@ def web(query):
 def metrics():
     cpu = psutil.cpu_percent(interval=.2)
     ram = psutil.virtual_memory().percent
-    disk = psutil.disk_usage(Path.home()).percent
+    disk = psutil.disk_usage(str(Path.home())).percent
     return (f"CPU {cpu}% over 0.2 seconds | RAM {ram}% | disk {disk}% used. "
             + ("High utilization warrants a closer look." if max(cpu, ram, disk) >= 90
                else "This sample shows no utilization above 90%."))

@@ -22,6 +22,19 @@ class Core(unittest.TestCase):
         self.assertEqual(Engine(self.home).run("recall"), "I prefer tea")
         self.assertIn("tea", self.e.run("history"))
 
+    def test_system_information_passes_text_path_to_windows_disk_api(self):
+        disk_usage = services.psutil.disk_usage
+
+        def windows_disk_usage(path):
+            if not isinstance(path, str):
+                raise TypeError("expected Windows Unicode path")
+            return disk_usage(path)
+
+        with patch.object(services.psutil, "disk_usage", side_effect=windows_disk_usage):
+            result = self.e.run("system information")
+        for label in ("CPU", "RAM", "disk"):
+            self.assertIn(label, result)
+
     def test_file(self):
         self.assertIn("verified", self.e.run("type hello and save it as a test document", lambda _: True))
         self.assertEqual(self.e.run("find test"), "test-document.txt")
