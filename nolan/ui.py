@@ -192,7 +192,8 @@ def dashboard(engine):
                 elif text.text and not busy:
                     uncertain = text.review
                     text = text.text
-                    if uncertain or (len(text.split()) == 1 and route(text)[0] == "chat"):
+                    explicit_chat = text.casefold().startswith("ask ")
+                    if uncertain or (route(text)[0] == "chat" and not explicit_chat):
                         append(f'Heard “{text}”. Edit the command below and press Enter to send it.')
                         if not field.get():
                             field.insert(0, text)

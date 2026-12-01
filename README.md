@@ -76,3 +76,5 @@ The GUI test runs with an active display. Use Python 3.12 with Tk. See [engineer
 ## Hands-free voice on Windows
 
 Click **Enable Hey Nolan** in the dashboard. Leave the app running on an awake laptop. Say **“Hey Nolan, how much memory am I using?”** or say **“Hey Nolan”**, wait for the Windows sound, then ask. Windows System.Speech handles recognition locally with the default microphone and an installed English speech recognizer. The system usage response works offline without Ollama. NOLAN speaks the reply and returns to standby. During a spoken reply say **“Stop”** to interrupt it. The dashboard Stop button also turns off wake listening. The tray menu can toggle it while the window is hidden. Wake listening starts disabled on each launch.
+
+For hands-free conversation, say “Hey Nolan, ask what is a prime number?” with Ollama running. For desktop commands, say “Hey Nolan, open Notepad” directly. Wake listening uses command phrases and explicit dictation prefixes to limit spurious transcripts. You can still use F8 to dictate arbitrary text and review it before sending.

@@ -39,7 +39,7 @@ class Dashboard(unittest.TestCase):
         standby = threading.Event()
         spoken = []
         missed = threading.Event()
-        drafts = iter([windows.WakeResult("if"), windows.WakeResult("open Notepad", review=True)])
+        drafts = iter([windows.WakeResult("if"), windows.WakeResult("moreno and"), windows.WakeResult("open Notepad", review=True)])
         def recognize(token, *, stop_only):
             if not stop_only and not missed.is_set():
                 missed.set()
@@ -82,6 +82,8 @@ class Dashboard(unittest.TestCase):
             self.assertTrue(seen)
             transcript, response = seen[0]
             self.assertIn("missed the command", transcript)
+            self.assertIn("Heard “moreno and”", transcript)
+            self.assertNotIn("You · moreno and", transcript)
             self.assertIn("Heard “if”", transcript)
             self.assertIn("Heard “open Notepad”", transcript)
             self.assertNotIn("You · if", transcript)

@@ -131,8 +131,22 @@ try {
     $grammar.Culture = $r.RecognizerInfo.Culture
     $phrases = [System.Speech.Recognition.Choices]::new([string[]]@(
         'status', 'system information', 'how much memory am I using',
-        'help', 'recall', 'open notepad', 'switch to notepad', 'stop everything'
+        'help', 'recall', 'open notepad', 'switch to notepad', 'stop everything',
+        'prepare my coding environment', 'history', 'audit', 'list voices', 'resume'
     ))
+    # Free dictation is available only after an explicit tool or chat prefix.
+    function Add-PrefixedCommands([bool]$withWake) {
+        $prefixes = [System.Speech.Recognition.Choices]::new([string[]]@(
+            'ask', 'remember that', 'find', 'read', 'summarize', 'look up package',
+            'search Wikipedia for', 'type'
+        ))
+        $builder = [System.Speech.Recognition.GrammarBuilder]::new()
+        $builder.Culture = $r.RecognizerInfo.Culture
+        if ($withWake) { $builder.Append('hey Nolan') }
+        $builder.Append($prefixes)
+        $builder.AppendDictation()
+        $r.LoadGrammar([System.Speech.Recognition.Grammar]::new($builder))
+    }
     if ($env:NOLAN_STOP_ONLY -eq '1') {
         $grammar.Append('stop')
     } else {
@@ -147,8 +161,7 @@ try {
     }
     $r.LoadGrammar([System.Speech.Recognition.Grammar]::new($grammar))
     if ($env:NOLAN_STOP_ONLY -ne '1') {
-        $grammar.AppendDictation()
-        $r.LoadGrammar([System.Speech.Recognition.Grammar]::new($grammar))
+        Add-PrefixedCommands $true
     }
     $r.SetInputToDefaultAudioDevice()
     while (Get-Process -Id $env:NOLAN_PARENT -ErrorAction SilentlyContinue) {
@@ -164,11 +177,11 @@ try {
         $known = [System.Speech.Recognition.Grammar]::new($commands)
         $known.Priority = 1
         $r.LoadGrammar($known)
-        $r.LoadGrammar([System.Speech.Recognition.DictationGrammar]::new())
+        Add-PrefixedCommands $false
         # Signal readiness only after both follow-up grammars have loaded.
         [Console]::Beep(880, 120)
         $next = $r.Recognize([TimeSpan]::FromSeconds(10))
-        if ($next) { return (ConvertTo-Json -Compress @{text=$next.Text; review=($next.Confidence -lt 0.60)}) }
+        if ($next) { return (ConvertTo-Json -Compress @{text=$next.Text; review=($next.Confidence -lt 0.72)}) }
         return
     }
 } finally { $r.Dispose() }
